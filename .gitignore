@@ -1,0 +1,8 @@
+node_modules
+dist
+*.log
+.DS_Store
+# Source workbooks contain internal business data and must not be committed to this public repository.
+*.xlsx
+*.xls
+!public/.gitkeep
