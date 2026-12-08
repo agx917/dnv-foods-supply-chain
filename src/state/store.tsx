@@ -4,6 +4,27 @@ import { loadDataset, reclassify, ruleContext } from '../data/dataset';
 import { DEFAULT_THRESHOLDS, type RuleContext, type Thresholds } from '../data/rules';
 
 export const BUNDLED_WORKBOOK = './DNV_Instock_Dump.xlsx';
+/** Same workbook base64-encoded, for static hosts that do not serve .xlsx files. */
+export const BUNDLED_WORKBOOK_B64 = './DNV_Instock_Dump.xlsx.b64.txt';
+
+async function fetchBundled(): Promise<ArrayBuffer | null> {
+  try {
+    const res = await fetch(BUNDLED_WORKBOOK, { cache: 'no-store' });
+    const type = res.headers.get('content-type') ?? '';
+    if (res.ok && !type.includes('text/html')) return await res.arrayBuffer();
+  } catch { /* fall through to base64 copy */ }
+  try {
+    const res = await fetch(BUNDLED_WORKBOOK_B64, { cache: 'no-store' });
+    const type = res.headers.get('content-type') ?? '';
+    if (!res.ok || type.includes('text/html')) return null;
+    const bin = atob((await res.text()).replace(/\s+/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  } catch {
+    return null;
+  }
+}
 
 export type PageId =
   | 'overview' | 'distribution' | 'sku' | 'cityfc' | 'availability' | 'redistribution' | 'doh'
@@ -104,13 +125,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(BUNDLED_WORKBOOK, { cache: 'no-store' });
-      const type = res.headers.get('content-type') ?? '';
-      if (!res.ok || type.includes('text/html')) {
+      const buf = await fetchBundled();
+      if (!buf) {
         setDataset(null);
         return; // no bundled workbook deployed → upload screen
       }
-      const buf = await res.arrayBuffer();
       setDataset(await loadDataset(buf, { name: 'DNV_Instock_Dump.xlsx', size: buf.byteLength, source: 'bundled' }));
     } catch (e) {
       setError((e as Error).message);
